@@ -1,0 +1,56 @@
+package io.doubleu0714.footprint.domain.doodle
+
+import io.doubleu0714.footprint.domain.doodle.DoodleFixtures.NOW
+import io.doubleu0714.footprint.domain.doodle.DoodleFixtures.OTHER
+import io.doubleu0714.footprint.domain.doodle.event.ReactionEvent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class ReactionTest {
+    private fun command(
+        type: Reaction.Type,
+        onSite: Boolean = false,
+        trust: LocationTrust? = null,
+    ) = Reaction.CreateCommand(
+        doodleGuid = "doodle-1",
+        memberGuid = OTHER,
+        type = type,
+        onSite = onSite,
+        locationTrust = trust,
+        now = NOW,
+    )
+
+    @Test
+    fun `좋아요는 위치와 관계없이 남길 수 있다`() {
+        val reaction = Reaction.create(command(Reaction.Type.LIKE)).getOrThrow()
+
+        assertEquals(Reaction.Type.LIKE, reaction.type)
+        assertTrue(reaction.events.single() is ReactionEvent.ReactionAdded)
+    }
+
+    @Test
+    fun `다녀감은 현장에서 신뢰할 수 있는 위치일 때만 남길 수 있다`() {
+        assertTrue(Reaction.create(command(Reaction.Type.VISITED, onSite = true, LocationTrust.TRUSTED)).isSuccess)
+    }
+
+    @Test
+    fun `원격 재열람 상태에서는 다녀감을 남길 수 없다`() {
+        assertTrue(Reaction.create(command(Reaction.Type.VISITED, onSite = false, LocationTrust.TRUSTED)).isFailure)
+    }
+
+    @Test
+    fun `위치가 의심스러우면 다녀감을 남길 수 없다`() {
+        assertTrue(Reaction.create(command(Reaction.Type.VISITED, onSite = true, LocationTrust.SUSPICIOUS)).isFailure)
+    }
+
+    @Test
+    fun `본인만 반응을 취소할 수 있다`() {
+        val reaction = Reaction.create(command(Reaction.Type.LIKE)).getOrThrow()
+
+        val removed = reaction.remove(Reaction.RemoveCommand(actorGuid = OTHER, now = NOW)).getOrThrow()
+
+        assertEquals(reaction.guid, removed.reactionGuid)
+        assertTrue(reaction.remove(Reaction.RemoveCommand(actorGuid = "someone", now = NOW)).isFailure)
+    }
+}
