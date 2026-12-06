@@ -41,7 +41,7 @@ When code and spec disagree, record it in `spec/open-issues.md` §3 and fix one 
 
 - `domain:doodle-domain` — Doodle and Reaction aggregates, `DoodleAccessPolicy`, `DoodleCapabilityPolicy` (pure Kotlin, no Spring)
 - `domain:comment-domain` — Comment aggregate (replies via `parentGuid`, depth 1)
-- root project — Spring Boot app (no main class yet)
+- root project — Spring Boot app (no main class yet). Application services live in `io.doubleu0714.footprint.application.*` (e.g. `ReactionService`); they generate guids (`GuidGenerator`), read the time (`Clock`) and create domain events
 - `mock-api-1` — build file only, no sources
 - Conventions live in `buildSrc` (`footprint.kotlin-conventions`, `footprint.spring-conventions`); ktlint runs in `build`
 
