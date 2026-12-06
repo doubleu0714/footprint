@@ -2,7 +2,6 @@ package io.doubleu0714.footprint.domain.comment
 
 import io.doubleu0714.footprint.domain.comment.event.CommentEvent
 import java.time.Instant
-import java.util.UUID
 import kotlin.ConsistentCopyVisibility
 
 /**
@@ -39,7 +38,9 @@ data class Comment private constructor(
         val isTopLevel: Boolean,
     )
 
+    /** [guid]는 애플리케이션 서비스가 만들어 넘긴다(도메인은 ID를 생성하지 않는다). */
     data class CreateCommand(
+        val guid: String,
         val doodleGuid: String,
         val doodleWriterGuid: String,
         val commentsEnabled: Boolean,
@@ -179,6 +180,7 @@ data class Comment private constructor(
     companion object {
         fun create(command: CreateCommand): Result<Comment> =
             runCatching {
+                require(command.guid.isNotBlank()) { "댓글 고유 아이디는 공백일 수 없습니다." }
                 require(command.doodleGuid.isNotBlank()) { "Doodle 고유 아이디는 공백일 수 없습니다." }
                 require(command.writerGuid.isNotBlank()) { "작성자 고유 아이디는 공백일 수 없습니다." }
                 require(command.commentsEnabled) { "댓글이 막힌 Doodle입니다." }
@@ -218,7 +220,7 @@ data class Comment private constructor(
             command: CreateCommand,
             mentions: List<Mention>,
         ): Comment {
-            val guid = UUID.randomUUID().toString()
+            val guid = command.guid
             val created =
                 CommentEvent.CommentCreated(
                     commentGuid = guid,

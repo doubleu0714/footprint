@@ -29,6 +29,14 @@ class DoodleCreateTest {
     }
 
     @Test
+    fun `Doodle 고유 아이디는 Command로 받은 값을 쓴다 (OI-C13)`() {
+        val doodle = Doodle.create(createCommand(guid = "given-guid")).getOrThrow()
+
+        assertEquals("given-guid", doodle.guid)
+        assertTrue(Doodle.create(createCommand(guid = " ")).isFailure)
+    }
+
+    @Test
     fun `페이지 순서대로 index가 0부터 매겨진다`() {
         val doodle = Doodle.create(createCommand(pages = listOf(page(), page()))).getOrThrow()
 

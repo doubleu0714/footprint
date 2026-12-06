@@ -3,7 +3,6 @@ package io.doubleu0714.footprint.domain.doodle
 import io.doubleu0714.footprint.domain.doodle.event.DoodleEvent
 import java.time.Instant
 import java.time.ZoneId
-import java.util.UUID
 import kotlin.ConsistentCopyVisibility
 
 /**
@@ -39,7 +38,9 @@ data class Doodle private constructor(
 
     enum class Status { ACTIVE, HIDDEN, DELETED }
 
+    /** [guid]는 애플리케이션 서비스가 만들어 넘긴다(도메인은 ID를 생성하지 않는다). */
     data class CreateCommand(
+        val guid: String,
         val writerGuid: String,
         val platform: Platform,
         val pages: List<DoodlePage.CreateCommand>,
@@ -285,6 +286,7 @@ data class Doodle private constructor(
     companion object {
         fun create(command: CreateCommand): Result<Doodle> =
             runCatching {
+                require(command.guid.isNotBlank()) { "Doodle 고유 아이디는 공백일 수 없습니다." }
                 require(command.writerGuid.isNotBlank()) { "작성자 고유 아이디는 공백일 수 없습니다." }
                 require(command.platform.isApp) { "Doodle은 앱에서만 작성할 수 있습니다." }
                 require(command.locationTrust != LocationTrust.REJECTED) { "신뢰할 수 없는 위치에서는 작성할 수 없습니다." }
@@ -337,7 +339,7 @@ data class Doodle private constructor(
             pages: List<DoodlePage>,
             mentions: List<Mention>,
         ): Doodle {
-            val guid = UUID.randomUUID().toString()
+            val guid = command.guid
             val displayLocation = resolveDisplayLocation(command.fuzzed, command.fuzzedLocation, command.location)
 
             return Doodle(
