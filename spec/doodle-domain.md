@@ -120,7 +120,7 @@
 | createdAt | Instant | 서버 시각 | — |
 
 - 유일성: `(doodleGuid, memberGuid, type)`. DB 유니크 제약으로 강제한다.
-- VISITED는 생성할 때 Command에 `LocationTrust.TRUSTED`와 "열람 반경 안" 판정 결과가 들어 있어야 한다. 판정은 location 컨텍스트의 도메인 서비스가 한다.
+- VISITED는 생성할 때 Command에 앱 플랫폼(INV-D08), `LocationTrust.TRUSTED`, "열람 반경 안" 판정 결과가 들어 있어야 한다. 판정은 location 컨텍스트의 도메인 서비스가 한다.
 - 취소하면 행을 지운다(하드 삭제). 반응 수는 읽기 모델이 관리한다.
 
 ## 4. 불변식
@@ -134,6 +134,7 @@
 | INV-D05 | `location`, `createdAt`, `zoneId`, `writerGuid`, 배경 미디어는 생성 후 바뀌지 않는다 |
 | INV-D06 | `DELETED` 상태에서는 어떤 변경도 할 수 없다. `HIDDEN` 상태에서는 작성자가 삭제만 할 수 있다 |
 | INV-D07 | 멘션은 최대 `POL-DOODLE-06`개이고 같은 회원은 한 번만 들어간다. 자기 자신을 멘션해도 알림은 보내지 않는다 |
+| INV-D08 | 생성(`create`)과 다녀감(`Reaction.VISITED`)은 앱 플랫폼(`IOS`, `ANDROID`)에서만 허용한다(FR-PLAT-02). 위치와 무관한 수정·삭제·좋아요에는 플랫폼 제약이 없다 |
 
 ## 5. 상태 전이
 
@@ -158,7 +159,7 @@
 
 | 행위 | Command | 검증 | 발행 이벤트 |
 |------|---------|------|-------------|
-| `create` | `CreateCommand(writerGuid, pages, location, locationTrust, zoneId, fuzzed, visibility, recipientGuids, placeGuid, mentions, clientCapturedAt, now)` | INV-D01~04, D07. `locationTrust != REJECTED` | DoodleCreated, Mentioned × n, RecipientsAssigned |
+| `create` | `CreateCommand(writerGuid, platform, pages, location, locationTrust, zoneId, fuzzed, visibility, recipientGuids, placeGuid, mentions, clientCapturedAt, now)` | INV-D01~04, D07, D08. `locationTrust != REJECTED` | DoodleCreated, Mentioned × n, RecipientsAssigned |
 | `updateTextLayers` | `UpdateTextLayersCommand(actorGuid, layersByPage, mentions, now)` | actor == writer, INV-D02, D03, D06, D07 | DoodleTextUpdated, Mentioned(새로 추가된 멘션만) |
 | `changeVisibility` | `ChangeVisibilityCommand(actorGuid, visibility, recipientGuids, now)` | actor == writer, INV-D04, D06 | DoodleVisibilityChanged, RecipientsAssigned(추가된 수신자만) |
 | `changeFuzzing` | `ChangeFuzzingCommand(actorGuid, fuzzed, fuzzedPoint, now)` | actor == writer | DoodleDisplayLocationChanged |
@@ -188,6 +189,23 @@ canViewDetail(doodle, viewer?, relation, proximity, hasVisited): AccessDecision
 
 > 존재를 감출 대상(PRIVATE, 남의 RECIPIENTS, 차단)은 403이 아니라 404로 응답한다. 403을 주면 "여기에 비공개 Doodle이 있다"는 정보가 새어 나간다.
 
+### 6.2 행위 가능 여부 판정 (`DoodleCapabilityPolicy`, API 링크의 원천)
+
+API는 HATEOAS로 "지금 할 수 있는 행위"를 링크로 준다(api-spec §0.4.2). 링크를 줄지 정하는 규칙은 표현 계층이 아니라 도메인 정책 한 곳에 둔다. 그래야 링크와 실제 허용 여부가 어긋나지 않는다.
+
+```
+capabilities(doodle, viewer, platform, access: AccessDecision.Allow, reactions, viewerLocked): Set<Capability>
+  EDIT, DELETE         ← viewer == writer && status == ACTIVE (DELETE는 HIDDEN도 허용)
+  COMMENT              ← 회원 && !viewerLocked && doodle.commentsEnabled
+  LIKE / UNLIKE        ← 회원 && !viewerLocked, 이미 눌렀는지에 따라 하나
+  MARK_VISITED         ← 회원 && !viewerLocked && platform ∈ {IOS, ANDROID} && access.mode == ON_SITE && trust == TRUSTED && 아직 안 남김 && viewer != writer
+  UNMARK_VISITED       ← 이미 남겼음
+  OPEN_IN_APP          ← platform == WEB && (MARK_VISITED였다면 허용됐을 상황)
+  SHARE                ← visibility == PUBLIC
+  REPORT               ← 회원 && viewer != writer
+  VIEW_REACTIONS       ← viewer == writer
+```
+
 ## 7. 도메인 이벤트
 
 | 이벤트 | 페이로드 | 주요 구독자 |
@@ -203,7 +221,7 @@ canViewDetail(doodle, viewer?, relation, proximity, hasVisited): AccessDecision
 | ReactionAdded / ReactionRemoved | reactionGuid, doodleGuid, memberGuid, type, occurredAt | 반응 수 읽기 모델, 알림 |
 
 > 이벤트에는 **이전 텍스트 내용을 넣지 않는다**(v0의 `previousMessage` 삭제). 이벤트는 여러 구독자에게 퍼지고 오래 보관될 수 있어서, 작성자가 지운 내용이 남게 된다. 수정 이력은 이력 저장소 한 곳에서만 보관한다.
-> 애그리거트는 행위를 할 때 이벤트를 내부 목록에 쌓고, 애플리케이션 서비스가 저장한 뒤 발행한다(Transactional Outbox 권장).
+> ⚠️ **변경 예정(OI-C12)**: 현재 코드는 애그리거트가 이벤트를 내부 목록에 쌓는다. 프로젝트 규칙(`.claude/rules/domain-layer.md`)에 따라, 애플리케이션 서비스가 변경 전후 상태로 이벤트를 만들고 애그리거트를 저장한 트랜잭션 안에서 아웃박스에 기록하는 방식으로 바꾼다.
 
 ## 8. Repository Port
 

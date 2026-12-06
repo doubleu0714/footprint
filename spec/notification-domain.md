@@ -65,7 +65,19 @@
 
 - NotificationSetting: `(memberGuid, type) → pushEnabled`. 기본값은 모두 켬. MODERATION과 REPORT_RESOLVED는 끌 수 없다.
 - 푸시 동의(Consent PUSH)를 철회하면 모든 푸시를 멈추고 앱 내 알림만 쌓는다.
-- PushDevice: `(memberGuid, deviceId) → token, platform, updatedAt`. 발송이 실패해 토큰이 무효라는 응답이 오면 지운다.
+- PushDevice: `(memberGuid, deviceId) → channel, token, webPushKeys?, updatedAt`. 발송이 실패해 토큰이 무효라는 응답(APNs 410, FCM `UNREGISTERED`, Web Push 404/410)이 오면 지운다.
+
+### 5.1 채널
+
+| channel | 플랫폼 | 단계 | 비고 |
+|---------|--------|:----:|------|
+| APNS | iOS 앱 | MVP | |
+| FCM | Android 앱 | MVP | |
+| WEB_PUSH | PC·모바일 웹 | P2 | VAPID. **iOS Safari는 홈 화면에 추가한 PWA에서만 받을 수 있다(16.4 이상)** |
+| IN_APP | 전체 | MVP | 알림함. 항상 쌓인다 |
+
+- 한 회원이 여러 기기를 쓰면 모든 기기로 보낸다. 같은 알림이 PC와 휴대폰에 동시에 울리는 것을 줄이려면 최근 활동 기기를 우선하는 정책이 필요하다 [OI-24].
+- 웹 푸시를 받을 수 없는 모바일 웹 사용자에게는 중요한 알림(DOODLE_RECEIVED, MODERATION)을 앱 설치 유도와 함께 알림함 배지로만 보여 준다.
 
 ## 6. 보관
 

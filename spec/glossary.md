@@ -32,6 +32,12 @@
 | 신고 | `Report` | — | 부적절한 콘텐츠나 회원을 관리자에게 알리는 것 |
 | 제재 | `ModerationAction` | — | 관리자가 내린 조치(숨김, 삭제, 계정 잠금 등) |
 | 위치 신뢰도 | `LocationTrust` | — | 보고된 위치가 위조되지 않았을 가능성을 평가한 결과. `TRUSTED`, `SUSPICIOUS`, `REJECTED` |
+| 플랫폼 | `Platform` / `X-Platform`: `IOS`, `ANDROID`, `WEB` | 채널 | 요청을 보낸 클라이언트 종류. 앱 전용 기능(작성, 다녀감)을 판정할 때 쓴다 |
+| 앱 | — | 네이티브 | iOS 앱과 Android 앱 |
+| 공유 링크 | `https://<domain>/d/{guid}` | 퍼머링크 | 웹 공유 페이지이자 앱 딥링크(Universal/App Link)인 URL |
+| 링크 관계 | `rel` (`fp:*`) | 액션명 | HATEOAS 응답에서 링크의 의미. 링크가 있으면 그 행위를 지금 할 수 있다 |
+| 진입점 | `GET /api/v1` | — | 클라이언트가 직접 아는 유일한 API URL |
+| 행위 가능 여부 | `Capability` (`DoodleCapabilityPolicy`) | 권한, 퍼미션 | 열람이 허용된 Doodle에서 지금 할 수 있는 행위. API 링크 관계와 1:1로 대응한다(api-spec §0.4.4) |
 
 ## 식별자 규칙
 

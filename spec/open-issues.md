@@ -16,6 +16,12 @@
 | D-10 | 2026-11-29 | Mention VO는 공유 커널로 빼지 않고 doodle과 comment 컨텍스트에 각각 둔다(OI-C04 해소) | 필드 2개짜리 VO 때문에 두 컨텍스트를 묶는 비용이 중복 비용보다 크다. 세 번째 사용처가 생기면 다시 검토한다 | 구현 |
 | D-11 | 2026-11-29 | 정책 수치는 일단 도메인 상수(`DoodlePolicy`, `CommentPolicy`)로 둔다 | 런타임 설정은 애플리케이션 계층을 만들 때 주입 방식으로 바꾼다 | 구현 |
 | D-12 | 2026-11-29 | guid는 당분간 UUID v4(`UUID.randomUUID`)로 만든다 | JDK 21에는 v7 생성기가 없다. 외부 라이브러리를 도입할 때 v7로 바꾼다(glossary 권장안) | 구현 |
+| D-13 | 2026-11-29 | 플랫폼은 앱(iOS·Android), 모바일 웹, PC 웹이다. PC 웹은 조회·관리 중심이다 | PC 위치는 정확도가 낮아 현장 판정이 불가능하다 | 사용자 |
+| D-14 | 2026-11-29 | 모바일 웹은 현장 열람까지 허용하고, 작성과 다녀감은 앱에서만 한다 | 웹 위치는 위조 여부를 알 수 없다 | 사용자 |
+| D-15 | 2026-11-29 | 앱을 먼저 출시하고 웹은 나중에 낸다. MVP 웹은 공유 페이지와 관리자 콘솔만 | 핵심 경험(촬영, GPS, 푸시)은 앱에서만 제대로 동작한다 | 사용자 |
+| D-16 | 2026-11-29 | API에 HATEOAS를 적용한다. 형식은 HAL이고, "링크가 있다 = 지금 할 수 있다"는 원칙을 따른다 | 사용자 요청. 플랫폼·위치·권한에 따른 판정을 서버 한 곳에 모으고 세 클라이언트가 공유한다 | 사용자 |
+| D-17 | 2026-11-29 | 오류는 RFC 9457 `application/problem+json`으로 바꾸고, `{ data }` 감싸기를 없앤다 | HAL과 감싸기는 함께 쓰기 어렵다. 표준 형식이고 Spring 6이 기본 지원한다 | 제안 |
+| D-18 | 2026-11-29 | 웹 Refresh Token은 httpOnly 쿠키로만 다루고, 쿠키를 쓰는 대신 CSRF 토큰을 요구한다 | localStorage에 둔 토큰은 XSS로 탈취될 수 있다 | 제안 |
 
 ## 2. 미결 사항 (결정 필요)
 
@@ -40,6 +46,13 @@
 | OI-17 | 프로필·장소 페이지에서 원격 미리보기 | 허용 / 불가 | 허용(블러 썸네일). 본문은 현장에서만 | api §4.7 |
 | OI-19 | 숨김 처리된 Doodle을 작성자가 볼 수 있게 할지 | 404 유지 / 작성자에게는 사유와 함께 노출 | 작성자에게는 노출(제재 알림 FR-MOD-05와 연결) | doodle §6.1, api §4.2 |
 | OI-18 | 비회원 상세 열람 | 허용 / 로그인 유도 | 허용(PRD v0 유지). 다만 비회원은 위치 이력 키가 기기 ID뿐이라 위조 판정이 약하다 | prd §4.2 |
+| OI-20 | 클라이언트 기술 스택 | 네이티브(Swift/Kotlin) + Next.js / Flutter(앱·웹) / React Native + Next.js | 텍스트 레이어를 세 플랫폼에서 똑같이 렌더링해야 하므로(FR-PLAT-06), 렌더러 코드를 공유할 수 있는 스택이 유리하다. 카메라·위치 성능은 네이티브가 가장 좋다 | prd §1.3 |
+| OI-21 | 손글씨 폰트 라이선스 | 상용 구매 / 오픈 폰트(OFL) / 자체 제작 | OFL 폰트로 시작. 웹 임베딩, 앱 내장, 서버 썸네일 렌더링이 모두 허용되는지 확인해야 한다 | prd FR-PLAT-06 |
+| OI-22 | HAL-FORMS 도입 | HAL만 / 쓰기 행위에 HAL-FORMS `_templates`도 제공 | MVP는 HAL만. 입력 제약을 서버가 내려 주는 장점은 있지만 클라이언트 지원 라이브러리가 적다 | api §0.4 |
+| OI-23 | 웹 방문의 다녀감 집계 | 제외 / 별도 표시 | 제외(location §2.2.1) | location §6 |
+| OI-24 | 여러 기기 푸시 중복 | 모든 기기 / 최근 활동 기기 우선 | 최근 활동 기기 우선(10분 안에 활동한 기기로만) | notification §5.1 |
+| OI-26 | ID value class를 컨텍스트 사이에 공유할지 | 컨텍스트마다 정의하고 경계에서 변환 / 공유 커널 모듈 | `MemberGuid`처럼 여러 컨텍스트가 쓰는 ID는 공유 커널로 빼는 것을 검토한다. D-10(Mention 중복 허용)과 기준이 다르다. ID는 의미가 모든 컨텍스트에서 같고 변하지 않기 때문이다 | 전체 |
+| OI-25 | `X-Platform` 위조 대응 | 신뢰 / 앱 요청에 무결성 토큰 요구 | Phase 3에서 무결성 토큰 요구. 그 전에는 위치 신뢰도 판정에 기댄다 | api §0.2 |
 
 ## 3. 코드와 스펙의 차이
 
@@ -80,6 +93,18 @@
 ### 3.3 남은 차이와 기타
 
 - member, location, moderation, notification 도메인 모듈은 아직 없다(스펙만 있음).
+- ~~플랫폼 규칙(INV-D08)이 코드에 없음 [OI-C10]~~ → 2026-12-06 구현. `Platform` enum, `Doodle.create`와 `Reaction.create`(VISITED)에서 검사
+- ~~`DoodleCapabilityPolicy`가 없음 [OI-C11]~~ → 2026-12-06 구현(테스트 11개). 순수 함수이며 이벤트·I/O가 없다
+
+### 3.4 프로젝트 규칙(`.claude/rules`, 2026-12-06 추가)과 기존 코드의 충돌
+
+아래 항목은 **기능 변경과 섞지 않고 별도 리팩터링 커밋으로 처리한다**(kotlin-code 규칙 "리팩터링과 기능 변경을 같은 커밋에 섞지 않는다").
+
+| ID | 규칙 | 현재 코드 | 조치 |
+|----|------|-----------|------|
+| OI-C12 | 엔터티는 이벤트를 만들거나 보관하지 않는다. 이벤트는 애플리케이션 서비스가 변경 전후 상태를 보고 만든다 | `Doodle`, `Comment`, `Reaction`이 `events` 목록을 쌓는다. doodle-domain §7과 comment-domain §6의 서술도 같다 | 엔터티에서 `events`와 `withoutEvents()`를 뺀다. 변경 전후 상태로 이벤트를 만드는 순수 함수 `DoodleEvents.of(before, after)`와 `CommentEvents.of(before, after)`로 옮기고 단위 테스트한다. 스펙 §7도 고친다 |
+| OI-C13 | 도메인에서 ID와 현재 시각을 생성하지 않는다(Command로 받는다) | `Doodle.create`, `Comment.create`, `Reaction.create`가 `UUID.randomUUID()`를 호출한다. 현재 시각은 이미 `now`로 받는다 | `CreateCommand`에 `guid`를 추가한다. 이렇게 하면 테스트도 결정적이 된다 |
+| OI-C14 | 의미 있는 기본형(ID 등)은 `@JvmInline value class`로 감싼다 | 모든 식별자가 `String`이다(`writerGuid`, `doodleGuid`, `recipientGuids` …) | `DoodleGuid`, `MemberGuid`, `CommentGuid`, `MediaGuid`, `PlaceGuid` 등을 도입한다. 컨텍스트 사이에 공유할 ID 타입은 D-10과 같은 기준으로 판단한다(OI-26) |
 - `DoodleAccessPolicy`는 스펙대로 숨김·삭제 상태를 작성자에게도 404로 처리한다. 작성자가 자기 Doodle이 숨겨진 이유를 보려면 별도 조회가 필요하다 [OI-19].
 - `mock-api-1` 모듈은 빌드 설정만 있고 소스가 없다. 용도를 정하거나 지운다.
 - `.claude/skills/controller/SKILL.md`는 description이 `pre`뿐이고 내용이 비어 있다.

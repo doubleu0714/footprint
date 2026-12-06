@@ -21,7 +21,7 @@
 | accuracyMeters | Double | > 0 | 수평 정확도 |
 | measuredAt | Instant | 서버 시각 기준 ±2분 안 | 측정 시각 |
 | isMock | Boolean? | — | Android `isMock`(구 `isFromMockProvider`) |
-| platform | Enum | IOS, ANDROID | — |
+| platform | Enum | IOS, ANDROID, WEB | — |
 | attestation | String? | — | 기기 무결성 토큰(Phase 3) |
 
 ### 2.2 판정 규칙
@@ -34,6 +34,12 @@
 | 4 | 직전 보고(`POL-RET-03` 이내)와 비교한 이동 속도 > `POL-TRUST-01` | SUSPICIOUS | IMPOSSIBLE_TRAVEL |
 | 5 | 최근 1시간 동안 SUSPICIOUS가 3회 이상 | REJECTED | REPEATED_SUSPICIOUS |
 | 6 | 그 밖 | TRUSTED | — |
+
+### 2.2.1 웹 위치의 취급
+
+- 웹(`platform = WEB`)에는 `isMock`이 없다. 판정 규칙 1은 건너뛰고 2~6만 적용한다.
+- 브라우저 위치는 개발자 도구나 확장 프로그램으로 쉽게 바꿀 수 있다. 그래서 웹 위치는 **열람 판정에만** 쓰고, 콘텐츠를 만들거나 현장 인증을 남기는 행위(작성, 다녀감)에는 쓰지 않는다(FR-PLAT-02, INV-D08). 웹 열람으로 생긴 방문(Visit)은 기록하지만 `source = WEB`으로 표시하고, 다녀감 수와 랭킹에는 넣지 않는다.
+- PC 웹은 위치를 보내지 않는다. IP나 Wi-Fi로 추정한 위치가 오더라도 대부분 정확도 한계(`POL-GEO-03`)를 넘어 규칙 2에서 걸러진다.
 
 > 한계: 클라이언트 신호(`isMock` 등)는 루팅되거나 탈옥된 기기에서 조작할 수 있다. 이 규칙은 **흔한 위조 앱을 막는 수준**일 뿐 확실한 방어가 아니다. 확실히 막으려면 Phase 3의 기기 무결성 증명이 필요하다. 그래서 현장성에 의존하는 보상 기능(예: 다녀감 배지로 받는 혜택)은 이 한계를 전제로 설계해야 한다.
 
@@ -89,6 +95,7 @@ evaluate(report: LocationReport, target: GeoPoint, trust: LocationTrust): Proxim
 | firstVisitedAt | Instant | — | 처음 방문한 시각 |
 | lastVisitedAt | Instant | — | 마지막으로 방문한 시각 |
 | visitCount | Int | ≥ 1 | 현장 열람 횟수(같은 날 여러 번 열어도 1로 센다) |
+| source | Enum | APP, WEB | 처음 방문한 플랫폼. 앱으로 다시 방문하면 APP으로 올린다 |
 
 - 생성 조건: `DoodleAccessPolicy`가 `ALLOW(onSite)`를 돌려줬고, 회원이며, 작성자 본인이 아니어야 한다.
 - 방문 기록이 있으면 원격 재열람이 허용된다(OI-07). 회원이 방문 기록을 지우면 원격 재열람 권한도 사라진다.
