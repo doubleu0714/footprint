@@ -325,7 +325,7 @@
 - NFR-SEC-03: 미디어 업로드는 서버가 발급한 사전 서명 URL로만 받는다. 클라이언트가 보낸 임의의 외부 URL은 저장하지 않는다(SSRF 방지, 콘텐츠 통제).
 - NFR-SEC-04: 업로드한 이미지의 EXIF(GPS 포함)를 지운다. 지우지 않으면 퍼징이 무력화된다.
 - NFR-SEC-05: API 요청 수를 제한한다(`POL-RATE-*`). 비회원은 IP와 기기 단위로 제한한다.
-- NFR-SEC-06: 웹은 쿠키로 인증하므로 상태를 바꾸는 요청에 CSRF 방어(SameSite=Lax 이상 + `X-CSRF-Token` 헤더)를 적용한다. CORS는 서비스 웹 도메인만 허용한다.
+- NFR-SEC-06: 웹은 Refresh Token을 쿠키로 다루므로, 쿠키가 실리는 인증 요청(토큰 재발급·로그아웃)에 CSRF 방어(SameSite=Lax 이상 + `X-CSRF-Token` 헤더)를 적용한다. 나머지 API는 Bearer 헤더 인증이라 CSRF 대상이 아니다(D-18). CORS는 서비스 웹 도메인만 허용한다.
 - NFR-SEC-07: 웹은 Content-Security-Policy를 적용한다. 사용자가 입력한 텍스트 레이어는 HTML로 해석하지 않는다(XSS 방지).
 
 ### 7.4.1 호환성 (NFR-COMPAT)

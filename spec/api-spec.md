@@ -40,7 +40,7 @@ X-Device-Id: 7b1e...            (앱은 설치 ID, 웹은 최초 방문 때 만�
 | 앱 | `Authorization: Bearer …` | 응답 본문으로 받아 Keychain/Keystore에 보관 |
 | 웹 | `Authorization: Bearer …` (메모리에만 보관) | `Set-Cookie: fp_rt=…; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth` — **본문에 넣지 않는다** |
 
-- 웹의 상태 변경 요청(`POST`, `PUT`, `PATCH`, `DELETE`)에는 `X-CSRF-Token` 헤더가 필요하다. 값은 로그인과 토큰 재발급 응답의 `csrfToken`이다(NFR-SEC-06).
+- 웹에서 Refresh Token 쿠키가 실리는 요청(`POST /auth/refresh`, `POST /auth/logout`)에는 `X-CSRF-Token` 헤더가 필요하다. 값은 로그인과 토큰 재발급 응답의 `csrfToken`이다(NFR-SEC-06, D-18). 그 밖의 API는 Bearer 헤더로 인증하므로 CSRF 토큰을 요구하지 않는다. `csrfToken` 보관 위치는 OI-27.
 - 🔓는 비회원도 호출할 수 있는 API, 🔒는 회원 전용, 🛡️는 ADMIN 전용, 📱는 앱 전용이다.
 - 잠긴 회원(`LOCKED`)에게는 쓰기 행위 링크를 주지 않는다. 그래도 호출하면 `403 MEMBER_LOCKED`를 반환한다.
 
