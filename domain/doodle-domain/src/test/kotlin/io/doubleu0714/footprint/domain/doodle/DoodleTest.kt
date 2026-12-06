@@ -73,6 +73,16 @@ class DoodleCreateTest {
     }
 
     @Test
+    fun `웹에서는 작성할 수 없다 (INV-D08)`() {
+        assertTrue(Doodle.create(createCommand(platform = Platform.WEB)).isFailure)
+    }
+
+    @Test
+    fun `Android 앱에서 작성할 수 있다`() {
+        assertTrue(Doodle.create(createCommand(platform = Platform.ANDROID)).isSuccess)
+    }
+
+    @Test
     fun `IANA 타임존이 아니면 실패한다`() {
         assertTrue(Doodle.create(createCommand(zoneId = "Mars/Olympus")).isFailure)
     }

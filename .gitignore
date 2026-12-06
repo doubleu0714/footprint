@@ -44,3 +44,6 @@ out/
 
 ### macOS / sync duplicates ###
 .DS_Store
+
+### Tool artifacts ###
+.playwright-mcp/

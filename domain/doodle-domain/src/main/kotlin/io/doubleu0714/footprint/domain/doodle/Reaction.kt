@@ -28,6 +28,7 @@ data class Reaction private constructor(
         val type: Type,
         val onSite: Boolean,
         val locationTrust: LocationTrust?,
+        val platform: Platform,
         val now: Instant,
     )
 
@@ -52,6 +53,7 @@ data class Reaction private constructor(
                 require(command.doodleGuid.isNotBlank()) { "Doodle 고유 아이디는 공백일 수 없습니다." }
                 require(command.memberGuid.isNotBlank()) { "회원 고유 아이디는 공백일 수 없습니다." }
                 if (command.type == Type.VISITED) {
+                    require(command.platform.isApp) { "다녀감은 앱에서만 남길 수 있습니다." }
                     require(command.onSite) { "다녀감은 현장에서만 남길 수 있습니다." }
                     require(command.locationTrust == LocationTrust.TRUSTED) { "신뢰할 수 있는 위치에서만 다녀감을 남길 수 있습니다." }
                 }

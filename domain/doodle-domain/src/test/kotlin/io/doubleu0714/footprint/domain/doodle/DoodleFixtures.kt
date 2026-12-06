@@ -37,8 +37,10 @@ object DoodleFixtures {
         mentions: List<Mention.CreateCommand> = emptyList(),
         locationTrust: LocationTrust = LocationTrust.TRUSTED,
         zoneId: String = "Asia/Seoul",
+        platform: Platform = Platform.IOS,
     ) = Doodle.CreateCommand(
         writerGuid = WRITER,
+        platform = platform,
         pages = pages,
         location = SEOUL,
         locationTrust = locationTrust,

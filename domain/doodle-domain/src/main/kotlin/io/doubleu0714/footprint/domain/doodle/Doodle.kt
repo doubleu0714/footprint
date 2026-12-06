@@ -41,6 +41,7 @@ data class Doodle private constructor(
 
     data class CreateCommand(
         val writerGuid: String,
+        val platform: Platform,
         val pages: List<DoodlePage.CreateCommand>,
         val location: GeoPoint,
         val locationTrust: LocationTrust,
@@ -285,6 +286,7 @@ data class Doodle private constructor(
         fun create(command: CreateCommand): Result<Doodle> =
             runCatching {
                 require(command.writerGuid.isNotBlank()) { "작성자 고유 아이디는 공백일 수 없습니다." }
+                require(command.platform.isApp) { "Doodle은 앱에서만 작성할 수 있습니다." }
                 require(command.locationTrust != LocationTrust.REJECTED) { "신뢰할 수 없는 위치에서는 작성할 수 없습니다." }
                 requireZoneId(command.zoneId)
                 require(command.pages.size in 1..DoodlePolicy.MAX_PAGES) {

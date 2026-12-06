@@ -12,12 +12,14 @@ class ReactionTest {
         type: Reaction.Type,
         onSite: Boolean = false,
         trust: LocationTrust? = null,
+        platform: Platform = Platform.ANDROID,
     ) = Reaction.CreateCommand(
         doodleGuid = "doodle-1",
         memberGuid = OTHER,
         type = type,
         onSite = onSite,
         locationTrust = trust,
+        platform = platform,
         now = NOW,
     )
 
@@ -42,6 +44,18 @@ class ReactionTest {
     @Test
     fun `위치가 의심스러우면 다녀감을 남길 수 없다`() {
         assertTrue(Reaction.create(command(Reaction.Type.VISITED, onSite = true, LocationTrust.SUSPICIOUS)).isFailure)
+    }
+
+    @Test
+    fun `웹에서는 다녀감을 남길 수 없다 (INV-D08)`() {
+        val command = command(Reaction.Type.VISITED, onSite = true, LocationTrust.TRUSTED, platform = Platform.WEB)
+
+        assertTrue(Reaction.create(command).isFailure)
+    }
+
+    @Test
+    fun `웹에서도 좋아요는 남길 수 있다`() {
+        assertTrue(Reaction.create(command(Reaction.Type.LIKE, platform = Platform.WEB)).isSuccess)
     }
 
     @Test
