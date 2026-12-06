@@ -88,13 +88,20 @@
 | OI-B08 | `ZonedDateTime` + `timezone` 중복, 클라이언트 시각 | `Instant`(서버 `now`) + IANA `zoneId` 검증 | `DoodleCreateTest` |
 | OI-B09 | `size: Double` | `sizeBytes: Long`, `durationMs: Long` | `MediaTest` |
 | OI-B10 | 같은 값으로 바꿔도 변경 처리 | 같은 값이면 자기 자신을 그대로 돌려준다(이벤트 없음) | `DoodleVisibilityTest`, `CommentEditTest` |
-| OI-B11 | 테스트 없음 | 106개(doodle 82, comment 24) | — |
+| OI-B11 | 테스트 없음 | 2026-11-29 106개 → 2026-12-06 121개(doodle 97, comment 24) | — |
 
 ### 3.3 남은 차이와 기타
 
 - member, location, moderation, notification 도메인 모듈은 아직 없다(스펙만 있음).
 - ~~플랫폼 규칙(INV-D08)이 코드에 없음 [OI-C10]~~ → 2026-12-06 구현. `Platform` enum, `Doodle.create`와 `Reaction.create`(VISITED)에서 검사
 - ~~`DoodleCapabilityPolicy`가 없음 [OI-C11]~~ → 2026-12-06 구현(테스트 11개). 순수 함수이며 이벤트·I/O가 없다
+
+### 3.3.1 스펙과 코드의 남은 차이 (2026-12-06 점검)
+
+| ID | 스펙 | 코드 | 조치 |
+|----|------|------|------|
+| OI-C15 | api-spec §5.3: 작성할 때 `commentsEnabled`를 정할 수 있다 | `Doodle.CreateCommand`에 `commentsEnabled`가 없어 항상 true로 생성된다 | `CreateCommand`에 추가한다(기능 변경 커밋으로 처리) |
+| OI-C16 | doodle-domain §6.1: 방문 기록 생성(Visit) | location-domain 모듈이 없어 Visit이 구현되지 않았다 | location 모듈을 만들 때 처리한다 |
 
 ### 3.4 프로젝트 규칙(`.claude/rules`, 2026-12-06 추가)과 기존 코드의 충돌
 

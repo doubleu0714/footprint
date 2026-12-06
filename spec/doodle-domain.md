@@ -121,7 +121,8 @@
 
 - 유일성: `(doodleGuid, memberGuid, type)`. DB 유니크 제약으로 강제한다.
 - VISITED는 생성할 때 Command에 앱 플랫폼(INV-D08), `LocationTrust.TRUSTED`, "열람 반경 안" 판정 결과가 들어 있어야 한다. 판정은 location 컨텍스트의 도메인 서비스가 한다.
-- 취소하면 행을 지운다(하드 삭제). 반응 수는 읽기 모델이 관리한다.
+- 취소하면 행을 지운다(하드 삭제). `remove(RemoveCommand(actorGuid, now))`는 본인인지 검사한 뒤 `ReactionRemoved` 이벤트를 돌려주고, 애플리케이션 서비스가 행을 지운다. 반응 수는 읽기 모델이 관리한다.
+- `CreateCommand(doodleGuid, memberGuid, type, onSite, locationTrust?, platform, now)`. `onSite`는 DoodleAccessPolicy가 ON_SITE로 허용했는지 여부다.
 
 ## 4. 불변식
 
@@ -155,36 +156,43 @@
 
 ## 6. 도메인 행위 (Command)
 
-모든 행위는 `Result<Doodle>`을 반환한다(create-domain-model 스킬 규칙).
+모든 행위는 `Result<Doodle>`을 반환한다(create-domain-model 스킬 규칙). 값이 바뀌지 않는 요청(같은 공개 범위로 변경 등)은 **자기 자신을 그대로** 반환하고 이벤트를 만들지 않는다(OI-B10).
 
 | 행위 | Command | 검증 | 발행 이벤트 |
 |------|---------|------|-------------|
 | `create` | `CreateCommand(writerGuid, platform, pages, location, locationTrust, zoneId, fuzzed, visibility, recipientGuids, placeGuid, mentions, clientCapturedAt, now)` | INV-D01~04, D07, D08. `locationTrust != REJECTED` | DoodleCreated, Mentioned × n, RecipientsAssigned |
 | `updateTextLayers` | `UpdateTextLayersCommand(actorGuid, layersByPage, mentions, now)` | actor == writer, INV-D02, D03, D06, D07 | DoodleTextUpdated, Mentioned(새로 추가된 멘션만) |
 | `changeVisibility` | `ChangeVisibilityCommand(actorGuid, visibility, recipientGuids, now)` | actor == writer, INV-D04, D06 | DoodleVisibilityChanged, RecipientsAssigned(추가된 수신자만) |
-| `changeFuzzing` | `ChangeFuzzingCommand(actorGuid, fuzzed, fuzzedPoint, now)` | actor == writer | DoodleDisplayLocationChanged |
-| `tagPlace` / `untagPlace` | `TagPlaceCommand(actorGuid, placeGuid, now)` | actor == writer. 거리 검증은 애플리케이션 서비스가 한다 | — |
+| `changeFuzzing` | `ChangeFuzzingCommand(actorGuid, fuzzed, fuzzedLocation, now)` — `fuzzedLocation`은 LocationFuzzer가 계산한 값. 퍼징을 끌 때는 null이어야 한다 | actor == writer, INV-D06 | DoodleDisplayLocationChanged |
+| `changePlace` | `ChangePlaceCommand(actorGuid, placeGuid?, now)` — null이면 태그 해제 | actor == writer, INV-D06. 거리 검증은 애플리케이션 서비스가 한다 | — |
 | `setCommentsEnabled` | `SetCommentsEnabledCommand(actorGuid, enabled, now)` | actor == writer | — |
-| `delete` | `DeleteCommand(actorGuid, actorRole, reason?, now)` | 작성자 또는 ADMIN. ADMIN이면 reason 필수 | DoodleDeleted |
-| `hide` / `restore` | `ModerateCommand(moderationActionGuid, now)` | moderation 컨텍스트만 호출 | DoodleHidden / DoodleRestored |
+| `delete` | `DeleteCommand(actorGuid, byAdmin = false, reason?, now)` — `byAdmin`은 애플리케이션 계층이 권한을 확인한 뒤에만 true | 작성자 또는 ADMIN. ADMIN이면 reason 필수. HIDDEN도 삭제 가능, DELETED는 불가 | DoodleDeleted |
+| `hide` / `restore` | `ModerateCommand(moderationActionGuid, now)` | moderation 컨텍스트만 호출. hide는 ACTIVE에서만, restore는 HIDDEN에서만 | DoodleHidden / DoodleRestored |
+| `reconstitute` (팩토리) | `ReconstituteCommand(모든 필드)` | 저장소에서 읽은 값으로 복원한다. INV-D01~04를 다시 검사하고 이벤트는 만들지 않는다. `toReconstituteCommand()`가 반대 방향이다 | — |
+
+- `DoodlePage`도 `reconstitute(DoodlePage.ReconstituteCommand)`로 복원한다. `Media`, `TextLayer`, `Mention`, `GeoPoint`는 `create`로 복원한다(검증이 같다).
+- 정책 수치는 `DoodlePolicy` 상수다(D-11).
 
 ### 6.1 열람 판정 정책 (도메인 서비스 `DoodleAccessPolicy`)
 
 상세를 열 수 있는지는 Doodle 하나만 보고 정할 수 없다(차단, 팔로우, 방문, 위치 정보가 필요하다). 그래서 순수 함수로 된 도메인 서비스로 만든다.
 
 ```
-canViewDetail(doodle, viewer?, relation, proximity, hasVisited): AccessDecision
-  1. doodle.status != ACTIVE                       → DENY(NOT_FOUND)   # 숨김·삭제는 존재 자체를 감춘다
-  2. viewer == writer                              → ALLOW
-  3. relation.blockedEitherWay                     → DENY(NOT_FOUND)
+canViewDetail(doodle, viewer: Viewer(memberGuid?, blockedEitherWay, followsWriter, hasVisited), proximity?): AccessDecision
+  1. doodle.status != ACTIVE                       → DENY(NOT_FOUND)          # 숨김·삭제는 작성자에게도 감춘다(OI-19)
+  2. viewer == writer                              → ALLOW(OWNER)
+  3. viewer.blockedEitherWay                       → DENY(NOT_FOUND)
   4. visibility 검사
        PRIVATE                                     → DENY(NOT_FOUND)
-       FOLLOWERS  && !relation.viewerFollowsWriter → DENY(FORBIDDEN)
+       FOLLOWERS  && !viewer.followsWriter         → DENY(FORBIDDEN)
        RECIPIENTS && viewer ∉ recipients           → DENY(NOT_FOUND)
-  5. hasVisited                                    → ALLOW(remote)     # OI-07
-  6. proximity.trust == REJECTED                   → DENY(LOCATION_UNTRUSTED)
-  7. proximity.distance > POL-GEO-02               → DENY(OUT_OF_VIEW_RADIUS)
-  8.                                               → ALLOW(onSite)     # 회원이면 Visit 기록
+  5. 회원 && viewer.hasVisited                     → ALLOW(REVISIT)           # OI-07. 비회원은 방문 기록이 없다
+  6. proximity == null                             → DENY(LOCATION_REQUIRED)
+  7. proximity.trust == REJECTED                   → DENY(LOCATION_UNTRUSTED)
+  8. proximity.distanceMeters > POL-GEO-02         → DENY(OUT_OF_VIEW_RADIUS) # 정확도 보정을 마친 거리(location §3)
+  9.                                               → ALLOW(ON_SITE)           # 회원이면 Visit 기록
+
+공개 범위 검사(4)가 방문 기록(5)보다 앞선다. 방문한 뒤에 PRIVATE으로 바뀐 Doodle은 다시 열 수 없다.
 ```
 
 > 존재를 감출 대상(PRIVATE, 남의 RECIPIENTS, 차단)은 403이 아니라 404로 응답한다. 403을 주면 "여기에 비공개 Doodle이 있다"는 정보가 새어 나간다.
@@ -194,16 +202,24 @@ canViewDetail(doodle, viewer?, relation, proximity, hasVisited): AccessDecision
 API는 HATEOAS로 "지금 할 수 있는 행위"를 링크로 준다(api-spec §0.4.2). 링크를 줄지 정하는 규칙은 표현 계층이 아니라 도메인 정책 한 곳에 둔다. 그래야 링크와 실제 허용 여부가 어긋나지 않는다.
 
 ```
-capabilities(doodle, viewer, platform, access: AccessDecision.Allow, reactions, viewerLocked): Set<Capability>
-  EDIT, DELETE         ← viewer == writer && status == ACTIVE (DELETE는 HIDDEN도 허용)
-  COMMENT              ← 회원 && !viewerLocked && doodle.commentsEnabled
-  LIKE / UNLIKE        ← 회원 && !viewerLocked, 이미 눌렀는지에 따라 하나
-  MARK_VISITED         ← 회원 && !viewerLocked && platform ∈ {IOS, ANDROID} && access.mode == ON_SITE && trust == TRUSTED && 아직 안 남김 && viewer != writer
-  UNMARK_VISITED       ← 이미 남겼음
-  OPEN_IN_APP          ← platform == WEB && (MARK_VISITED였다면 허용됐을 상황)
-  SHARE                ← visibility == PUBLIC
-  REPORT               ← 회원 && viewer != writer
-  VIEW_REACTIONS       ← viewer == writer
+capabilities(doodle, viewer: Viewer(memberGuid?, locked, platform, locationTrust?, myReactions), access: AccessDecision.Allow): Set<Capability>
+  canWrite = 회원 && !locked                                     # 잠긴 회원은 읽기 전용(FR-MOD-06)
+
+  EDIT                 ← canWrite && viewer == writer && status == ACTIVE
+  DELETE               ← canWrite && viewer == writer && status != DELETED
+  VIEW_REACTIONS       ← canWrite && viewer == writer
+  COMMENT              ← canWrite && doodle.commentsEnabled
+  LIKE | UNLIKE        ← canWrite, 이미 눌렀는지에 따라 하나
+  UNMARK_VISITED       ← canWrite && viewer != writer && 이미 남김          # 플랫폼·위치 무관
+  MARK_VISITED         ← canWrite && viewer != writer && 아직 안 남김 && access.mode == ON_SITE
+                         && locationTrust == TRUSTED && platform.isApp
+  OPEN_IN_APP          ← MARK_VISITED와 조건이 같고 platform == WEB인 경우    # FR-PLAT-02
+  SHARE                ← visibility == PUBLIC                               # 비회원 포함
+  REPORT               ← 회원 && viewer != writer                           # 잠긴 회원도 신고는 할 수 있다
+
+Capability와 API 링크 관계는 1:1로 대응한다: EDIT→`edit`, DELETE→`fp:delete`, COMMENT→`fp:add-comment`, LIKE→`fp:like`,
+UNLIKE→`fp:unlike`, MARK_VISITED→`fp:mark-visited`, UNMARK_VISITED→`fp:unmark-visited`, OPEN_IN_APP→`fp:open-in-app`,
+SHARE→`fp:share`, REPORT→`fp:report`, VIEW_REACTIONS→`fp:reactions`.
 ```
 
 ## 7. 도메인 이벤트
@@ -229,10 +245,19 @@ capabilities(doodle, viewer, platform, access: AccessDecision.Allow, reactions, 
 interface DoodleRepository {
     suspend fun save(doodle: Doodle): Doodle                    // version 불일치 시 OptimisticLockException
     suspend fun findByGuid(guid: String): Doodle?
-    suspend fun findByWriter(writerGuid: String, visibility: Visibility?, cursor: Cursor?, size: Int): Slice<Doodle>
+    suspend fun findByWriter(writerGuid: String, visibility: Visibility?, cursor: String?, size: Int): Slice<Doodle>   // 삭제된 것 제외, 최신순
 }
 ```
 
+```kotlin
+interface ReactionRepository {
+    suspend fun save(reaction: Reaction): Reaction                 // (doodleGuid, memberGuid, type) 유니크 제약
+    suspend fun find(doodleGuid: String, memberGuid: String, type: Reaction.Type): Reaction?
+    suspend fun delete(guid: String)                               // 반응은 하드 삭제
+}
+```
+
+- `Slice<T>(items, nextCursor)`는 커서를 해석하지 않는 불투명 문자열로 다룬다(api-spec §0.6).
 - 근처 탐색, 받은 Doodle, 팔로잉 소식, 히트맵은 **읽기 모델(Query 쪽)** 이 맡는다. 애그리거트 Repository에 `findNearby`를 두지 않는다. 목록에는 애그리거트 전체가 필요 없고 거리와 집계 값이 필요하기 때문이다.
 - 하드 삭제 `delete(guid)`는 Port에 두지 않는다. 삭제는 상태 전이로 처리하고, 영구 삭제는 별도 배치가 한다.
 

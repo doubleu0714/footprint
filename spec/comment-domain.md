@@ -56,10 +56,14 @@
 
 | 행위 | Command | 검증 | 이벤트 |
 |------|---------|------|--------|
-| `create` | `CreateCommand(doodleGuid, parent: ParentRef?, writerGuid, message, mentions, now)` — `ParentRef(guid, isTopLevel, doodleGuid)` | INV-C03, C04. 부모의 doodleGuid가 같아야 한다 | CommentCreated |
+| `create` | `CreateCommand(doodleGuid, doodleWriterGuid, commentsEnabled, parent: ParentRef?, writerGuid, message, mentions, now)` — `ParentRef(guid, doodleGuid, writerGuid, isTopLevel)` | `commentsEnabled == true`(FR-CMT-06), INV-C03, C04. 부모의 doodleGuid가 같아야 한다. 멘션은 중복 제거 후 최대 `POL-DOODLE-06` | CommentCreated, Mentioned(자기 자신 제외) |
 | `edit` | `EditCommand(actorGuid, message, mentions, now)` | INV-C01~03 | CommentEdited, Mentioned(새 멘션만) |
-| `delete` | `DeleteCommand(actorGuid, actorRole: WRITER/DOODLE_OWNER/ADMIN, now)` | INV-C01 | CommentDeleted |
-| `hide` / `restore` | `ModerateCommand(moderationActionGuid, now)` | moderation 컨텍스트만 호출 | CommentHidden / CommentRestored |
+| `delete` | `DeleteCommand(actorGuid, doodleWriterGuid, isAdmin, now)` | INV-C01. **누가 지웠는지(`deletedBy`)는 도메인이 판정한다**: actor == writer → WRITER, actor == doodleWriterGuid → DOODLE_OWNER, isAdmin → ADMIN, 그 밖에는 실패. 호출자가 보낸 역할을 그대로 믿지 않기 위해서다 | CommentDeleted |
+| `hide` / `restore` | `ModerateCommand(moderationActionGuid, now)` | moderation 컨텍스트만 호출. hide는 ACTIVE에서만, restore는 HIDDEN에서만 | CommentHidden / CommentRestored |
+| `reconstitute` (팩토리) | `ReconstituteCommand(모든 필드)` | 저장소에서 읽은 값으로 복원한다. DELETED면 `deletedBy`가 필요하다 | — |
+
+- `edit`은 내용과 멘션이 그대로면 자기 자신을 반환한다(이벤트 없음).
+- 정책 수치는 `CommentPolicy` 상수다(D-11).
 
 ### 5.1 삭제한 댓글의 표시
 
@@ -81,7 +85,8 @@
 | CommentCreated | commentGuid, doodleGuid, parentGuid, writerGuid, parentWriterGuid, doodleWriterGuid, occurredAt | 알림(FR-NOTI-02), 댓글 수 읽기 모델 |
 | CommentEdited | commentGuid, doodleGuid, occurredAt | 수정 이력 |
 | CommentDeleted | commentGuid, doodleGuid, deletedBy, occurredAt | 댓글 수 읽기 모델 |
-| Mentioned | sourceType=COMMENT, sourceGuid, doodleGuid, mentionedByGuid, mentionedMemberGuid | 알림 |
+| CommentHidden / CommentRestored | commentGuid, doodleGuid, moderationActionGuid, occurredAt | 댓글 수 읽기 모델, 알림(MODERATION) |
+| Mentioned | commentGuid, doodleGuid, mentionedByGuid, mentionedMemberGuid, occurredAt | 알림 |
 
 > 알림 수신자를 정하려면 `parentWriterGuid`와 `doodleWriterGuid`가 필요하다. 이 값은 애플리케이션 서비스가 Command를 만들 때 넣어 준다.
 
@@ -91,8 +96,8 @@
 interface CommentRepository {
     suspend fun save(comment: Comment): Comment
     suspend fun findByGuid(guid: String): Comment?
-    suspend fun findTopLevel(doodleGuid: String, cursor: Cursor?, size: Int): Slice<Comment>   // 오래된 순
-    suspend fun findReplies(parentGuid: String, cursor: Cursor?, size: Int): Slice<Comment>
+    suspend fun findTopLevel(doodleGuid: String, cursor: String?, size: Int): Slice<Comment>   // 오래된 순
+    suspend fun findReplies(parentGuid: String, cursor: String?, size: Int): Slice<Comment>
     suspend fun countReplies(parentGuids: Collection<String>): Map<String, Int>
 }
 ```

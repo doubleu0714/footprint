@@ -24,6 +24,23 @@
 4. **api-spec.md** — 외부 계약
 5. 코드 — 스펙과 다르면 [open-issues.md](open-issues.md) §3에 기록하고 둘 중 하나를 고친다
 
+## 저장소와 작업 이력
+
+| 항목 | 내용 |
+|------|------|
+| 원격 저장소 | https://github.com/doubleu0714/footprint (public) |
+| `main` | 2026-11-29부터 시작한 현재 프로젝트 |
+| `legacy` | 2021년에 같은 이름으로 만든 이전 프로젝트(member·usecase 모듈, 커밋 7개). 2026-11-29에 main을 덮어쓰기 전에 보존했다 |
+| 고도화 이전 스펙·코드 | [archive/v0/](archive/v0/) (문서 4종, `content-domain` 소스) |
+
+| 날짜 | 커밋 | 내용 |
+|------|------|------|
+| 2026-11-29 | `00def26` | 스펙 고도화(v1), content-domain → doodle-domain·comment-domain 재작성, 결함 OI-B01~B11 수정 |
+| 2026-12-06 | `ba4d217` | 플랫폼(앱·모바일 웹·PC 웹) 결정, HATEOAS API 명세(v1.1) |
+| 2026-12-06 | `7fe8b2a` | 앱 전용 행위 규칙(INV-D08), `DoodleCapabilityPolicy` |
+
+진행 중인 결정과 남은 작업은 [open-issues.md](open-issues.md)가 기준이다.
+
 ## 작성 규칙
 
 - 모든 요구사항에는 ID를 붙인다 (`FR-DOODLE-01`, `NFR-PERF-01`, `POL-SPAM-01`). 도메인/API 문서는 이 ID를 참조한다.
