@@ -121,8 +121,9 @@
 
 - 유일성: `(doodleGuid, memberGuid, type)`. DB 유니크 제약으로 강제한다.
 - VISITED는 생성할 때 Command에 앱 플랫폼(INV-D08), `LocationTrust.TRUSTED`, "열람 반경 안" 판정 결과가 들어 있어야 한다. 판정은 location 컨텍스트의 도메인 서비스가 한다.
-- 취소하면 행을 지운다(하드 삭제). `remove(RemoveCommand(actorGuid, now))`는 본인인지 검사한 뒤 `ReactionRemoved` 이벤트를 돌려주고, 애플리케이션 서비스가 행을 지운다. 반응 수는 읽기 모델이 관리한다.
-- `CreateCommand(doodleGuid, memberGuid, type, onSite, locationTrust?, platform, now)`. `onSite`는 DoodleAccessPolicy가 ON_SITE로 허용했는지 여부다.
+- 취소하면 행을 지운다(하드 삭제). `remove(RemoveCommand(actorGuid, now))`는 본인인지 검사한 뒤 지울 반응을 그대로 돌려준다(`Result<Reaction>`). 애플리케이션 서비스가 행을 지우고 `ReactionRemoved`를 만든다. 반응 수는 읽기 모델이 관리한다.
+- `CreateCommand(guid, doodleGuid, memberGuid, type, onSite, locationTrust?, platform, now)`. `guid`는 애플리케이션 서비스가 만들어 넘긴다. `onSite`는 DoodleAccessPolicy가 ON_SITE로 허용했는지 여부다.
+- Reaction은 이벤트를 만들거나 보관하지 않는다. `ReactionAdded`와 `ReactionRemoved`는 애플리케이션 서비스(`ReactionService`)가 만든다(OI-C12).
 
 ## 4. 불변식
 
@@ -156,11 +157,13 @@
 
 ## 6. 도메인 행위 (Command)
 
-모든 행위는 `Result<Doodle>`을 반환한다(create-domain-model 스킬 규칙). 값이 바뀌지 않는 요청(같은 공개 범위로 변경 등)은 **자기 자신을 그대로** 반환하고 이벤트를 만들지 않는다(OI-B10).
+모든 행위는 `Result<Doodle>`을 반환한다(create-domain-model 스킬 규칙). 값이 바뀌지 않는 요청(같은 공개 범위로 변경 등)은 **자기 자신을 그대로** 반환한다. 상태가 바뀌지 않았으므로 뒤따르는 이벤트도 없다(OI-B10).
 
-| 행위 | Command | 검증 | 발행 이벤트 |
+"뒤따르는 이벤트" 열은 행위가 상태를 바꿨을 때 기록해야 하는 이벤트다. 엔터티는 이벤트를 발행하지 않는다. 애플리케이션 서비스가 변경 전후 상태를 비교해 이벤트를 만들고, 애그리거트를 저장한 트랜잭션 안에서 아웃박스에 기록한다(§7). 괄호 안의 조건도 변경 전후 비교로 판단한다.
+
+| 행위 | Command | 검증 | 뒤따르는 이벤트 |
 |------|---------|------|-------------|
-| `create` | `CreateCommand(writerGuid, platform, pages, location, locationTrust, zoneId, fuzzed, visibility, recipientGuids, placeGuid, mentions, clientCapturedAt, now)` | INV-D01~04, D07, D08. `locationTrust != REJECTED` | DoodleCreated, Mentioned × n, RecipientsAssigned |
+| `create` | `CreateCommand(guid, writerGuid, platform, pages, location, locationTrust, zoneId, fuzzed, visibility, recipientGuids, placeGuid, mentions, clientCapturedAt, now)` | INV-D01~04, D07, D08. `locationTrust != REJECTED` | DoodleCreated, RecipientsAssigned(수신자가 있을 때), Mentioned(작성자 본인 제외, 멘션마다) |
 | `updateTextLayers` | `UpdateTextLayersCommand(actorGuid, layersByPage, mentions, now)` | actor == writer, INV-D02, D03, D06, D07 | DoodleTextUpdated, Mentioned(새로 추가된 멘션만) |
 | `changeVisibility` | `ChangeVisibilityCommand(actorGuid, visibility, recipientGuids, now)` | actor == writer, INV-D04, D06 | DoodleVisibilityChanged, RecipientsAssigned(추가된 수신자만) |
 | `changeFuzzing` | `ChangeFuzzingCommand(actorGuid, fuzzed, fuzzedLocation, now)` — `fuzzedLocation`은 LocationFuzzer가 계산한 값. 퍼징을 끌 때는 null이어야 한다 | actor == writer, INV-D06 | DoodleDisplayLocationChanged |
@@ -237,7 +240,7 @@ SHARE→`fp:share`, REPORT→`fp:report`, VIEW_REACTIONS→`fp:reactions`.
 | ReactionAdded / ReactionRemoved | reactionGuid, doodleGuid, memberGuid, type, occurredAt | 반응 수 읽기 모델, 알림 |
 
 > 이벤트에는 **이전 텍스트 내용을 넣지 않는다**(v0의 `previousMessage` 삭제). 이벤트는 여러 구독자에게 퍼지고 오래 보관될 수 있어서, 작성자가 지운 내용이 남게 된다. 수정 이력은 이력 저장소 한 곳에서만 보관한다.
-> ⚠️ **변경 예정(OI-C12)**: 현재 코드는 애그리거트가 이벤트를 내부 목록에 쌓는다. 프로젝트 규칙(`.claude/rules/domain-layer.md`)에 따라, 애플리케이션 서비스가 변경 전후 상태로 이벤트를 만들고 애그리거트를 저장한 트랜잭션 안에서 아웃박스에 기록하는 방식으로 바꾼다.
+> ⚠️ **변경 예정(OI-C12)**: Reaction은 2026-12-06에 옮겼다(`ReactionService`). Doodle은 아직 애그리거트가 이벤트를 내부 목록(`events`)에 쌓는다. 프로젝트 규칙(`.claude/rules/domain-layer.md`)에 따라, 애플리케이션 서비스가 변경 전후 상태로 이벤트를 만들고 애그리거트를 저장한 트랜잭션 안에서 아웃박스에 기록하는 방식으로 바꾼다.
 
 ## 8. Repository Port
 

@@ -3,6 +3,7 @@ package io.doubleu0714.footprint.domain.doodle
 import java.time.Instant
 
 object DoodleFixtures {
+    const val DOODLE = "doodle-1"
     const val WRITER = "writer-guid"
     const val OTHER = "other-guid"
     val NOW: Instant = Instant.parse("2026-11-29T10:30:00Z")
@@ -38,7 +39,9 @@ object DoodleFixtures {
         locationTrust: LocationTrust = LocationTrust.TRUSTED,
         zoneId: String = "Asia/Seoul",
         platform: Platform = Platform.IOS,
+        guid: String = DOODLE,
     ) = Doodle.CreateCommand(
+        guid = guid,
         writerGuid = WRITER,
         platform = platform,
         pages = pages,

@@ -15,13 +15,13 @@
 | D-09 | 2026-11-29 | 목록 API는 커서 페이지네이션을 쓴다 | 거리순 OFFSET/COUNT 비용, 항목 중복·누락 | 제안 |
 | D-10 | 2026-11-29 | Mention VO는 공유 커널로 빼지 않고 doodle과 comment 컨텍스트에 각각 둔다(OI-C04 해소) | 필드 2개짜리 VO 때문에 두 컨텍스트를 묶는 비용이 중복 비용보다 크다. 세 번째 사용처가 생기면 다시 검토한다 | 구현 |
 | D-11 | 2026-11-29 | 정책 수치는 일단 도메인 상수(`DoodlePolicy`, `CommentPolicy`)로 둔다 | 런타임 설정은 애플리케이션 계층을 만들 때 주입 방식으로 바꾼다 | 구현 |
-| D-12 | 2026-11-29 | guid는 당분간 UUID v4(`UUID.randomUUID`)로 만든다 | JDK 21에는 v7 생성기가 없다. 외부 라이브러리를 도입할 때 v7로 바꾼다(glossary 권장안) | 구현 |
+| D-12 | 2026-11-29 (2026-12-06 수정) | guid는 당분간 UUID v4(`UUID.randomUUID`)로 만든다. **생성은 애플리케이션 계층의 `GuidGenerator`(`UuidV4GuidGenerator`)가 하고, 도메인은 `CreateCommand.guid`로 받는다**(OI-C17) | JDK 21에는 v7 생성기가 없다. 외부 라이브러리를 도입할 때 `GuidGenerator` 구현만 v7로 바꾼다(glossary 권장안) | 구현 |
 | D-13 | 2026-11-29 | 플랫폼은 앱(iOS·Android), 모바일 웹, PC 웹이다. PC 웹은 조회·관리 중심이다 | PC 위치는 정확도가 낮아 현장 판정이 불가능하다 | 사용자 |
 | D-14 | 2026-11-29 | 모바일 웹은 현장 열람까지 허용하고, 작성과 다녀감은 앱에서만 한다 | 웹 위치는 위조 여부를 알 수 없다 | 사용자 |
 | D-15 | 2026-11-29 | 앱을 먼저 출시하고 웹은 나중에 낸다. MVP 웹은 공유 페이지와 관리자 콘솔만 | 핵심 경험(촬영, GPS, 푸시)은 앱에서만 제대로 동작한다 | 사용자 |
 | D-16 | 2026-11-29 | API에 HATEOAS를 적용한다. 형식은 HAL이고, "링크가 있다 = 지금 할 수 있다"는 원칙을 따른다 | 사용자 요청. 플랫폼·위치·권한에 따른 판정을 서버 한 곳에 모으고 세 클라이언트가 공유한다 | 사용자 |
-| D-17 | 2026-11-29 | 오류는 RFC 9457 `application/problem+json`으로 바꾸고, `{ data }` 감싸기를 없앤다 | HAL과 감싸기는 함께 쓰기 어렵다. 표준 형식이고 Spring 6이 기본 지원한다 | 제안 |
-| D-18 | 2026-11-29 | 웹 Refresh Token은 httpOnly 쿠키로만 다루고, 쿠키를 쓰는 대신 CSRF 토큰을 요구한다 | localStorage에 둔 토큰은 XSS로 탈취될 수 있다 | 제안 |
+| D-17 | 2026-11-29 (2026-12-06 확정) | 오류는 RFC 9457 `application/problem+json`으로 바꾸고, `{ data }` 감싸기를 없앤다 | HAL과 감싸기는 함께 쓰기 어렵다. 표준 형식이고 Spring 6(WebFlux 포함)이 `ProblemDetail`로 기본 지원한다 | 사용자 |
+| D-18 | 2026-11-29 (2026-12-06 확정) | 웹 Refresh Token은 httpOnly 쿠키로만 다룬다. `X-CSRF-Token`은 **쿠키가 실리는 요청(`/auth/refresh`, `/auth/logout`)에만** 요구한다 | localStorage에 둔 토큰은 XSS로 탈취될 수 있다. 그 밖의 API는 `Authorization: Bearer` 헤더로 인증해 브라우저가 자동으로 붙이지 않으므로 CSRF 대상이 아니다 | 사용자 |
 
 ## 2. 미결 사항 (결정 필요)
 
@@ -52,6 +52,7 @@
 | OI-23 | 웹 방문의 다녀감 집계 | 제외 / 별도 표시 | 제외(location §2.2.1) | location §6 |
 | OI-24 | 여러 기기 푸시 중복 | 모든 기기 / 최근 활동 기기 우선 | 최근 활동 기기 우선(10분 안에 활동한 기기로만) | notification §5.1 |
 | OI-26 | ID value class를 컨텍스트 사이에 공유할지 | 컨텍스트마다 정의하고 경계에서 변환 / 공유 커널 모듈 | `MemberGuid`처럼 여러 컨텍스트가 쓰는 ID는 공유 커널로 빼는 것을 검토한다. D-10(Mention 중복 허용)과 기준이 다르다. ID는 의미가 모든 컨텍스트에서 같고 변하지 않기 때문이다 | 전체 |
+| OI-27 | 웹 `csrfToken` 보관 위치 | 메모리 / JS가 읽을 수 있는 쿠키(double-submit) / 재발급 응답 대신 별도 발급 API | double-submit 쿠키(`fp_csrf`, HttpOnly 아님, SameSite=Lax). 메모리에만 두면 새로고침 뒤 재발급 요청에 넣을 값이 없어 매번 로그아웃된다 | api §0.3, prd NFR-SEC-06 |
 | OI-25 | `X-Platform` 위조 대응 | 신뢰 / 앱 요청에 무결성 토큰 요구 | Phase 3에서 무결성 토큰 요구. 그 전에는 위치 신뢰도 판정에 기댄다 | api §0.2 |
 
 ## 3. 코드와 스펙의 차이
@@ -88,7 +89,7 @@
 | OI-B08 | `ZonedDateTime` + `timezone` 중복, 클라이언트 시각 | `Instant`(서버 `now`) + IANA `zoneId` 검증 | `DoodleCreateTest` |
 | OI-B09 | `size: Double` | `sizeBytes: Long`, `durationMs: Long` | `MediaTest` |
 | OI-B10 | 같은 값으로 바꿔도 변경 처리 | 같은 값이면 자기 자신을 그대로 돌려준다(이벤트 없음) | `DoodleVisibilityTest`, `CommentEditTest` |
-| OI-B11 | 테스트 없음 | 2026-11-29 106개 → 2026-12-06 121개(doodle 97, comment 24) | — |
+| OI-B11 | 테스트 없음 | 2026-11-29 106개 → 2026-12-06 129개(doodle 99, comment 26, 애플리케이션 4) | — |
 
 ### 3.3 남은 차이와 기타
 
@@ -109,8 +110,9 @@
 
 | ID | 규칙 | 현재 코드 | 조치 |
 |----|------|-----------|------|
-| OI-C12 | 엔터티는 이벤트를 만들거나 보관하지 않는다. 이벤트는 애플리케이션 서비스가 변경 전후 상태를 보고 만든다 | `Doodle`, `Comment`, `Reaction`이 `events` 목록을 쌓는다. doodle-domain §7과 comment-domain §6의 서술도 같다 | 엔터티에서 `events`와 `withoutEvents()`를 뺀다. 변경 전후 상태로 이벤트를 만드는 순수 함수 `DoodleEvents.of(before, after)`와 `CommentEvents.of(before, after)`로 옮기고 단위 테스트한다. 스펙 §7도 고친다 |
-| OI-C13 | 도메인에서 ID와 현재 시각을 생성하지 않는다(Command로 받는다) | `Doodle.create`, `Comment.create`, `Reaction.create`가 `UUID.randomUUID()`를 호출한다. 현재 시각은 이미 `now`로 받는다 | `CreateCommand`에 `guid`를 추가한다. 이렇게 하면 테스트도 결정적이 된다 |
+| OI-C12 | 엔터티는 이벤트를 만들거나 보관하지 않는다. 이벤트는 애플리케이션 서비스가 변경 전후 상태를 보고 만든다 | ~~`Reaction`이 `events`를 쌓고 `remove`가 이벤트를 돌려준다~~ → 2026-12-06 해소: `Reaction.events`를 없애고 `ReactionService`(루트 프로젝트 `application.reaction`)가 `ReactionAdded`/`ReactionRemoved`를 만들어 `DomainEventOutbox`에 기록한다. **남은 것**: `Doodle`, `Comment`가 아직 `events` 목록을 쌓는다 | 엔터티에서 `events`와 `withoutEvents()`를 뺀다. 변경 전후 상태로 이벤트를 만드는 순수 함수 `DoodleEvents.of(before, after)`와 `CommentEvents.of(before, after)`로 옮기고 단위 테스트한다. 스펙 §7도 고친다 |
+| OI-C13 | 도메인에서 ID와 현재 시각을 생성하지 않는다(Command로 받는다) | ~~`Doodle.create`, `Comment.create`, `Reaction.create`가 `UUID.randomUUID()`를 호출한다~~ | ✅ 2026-12-06: 세 `CreateCommand`에 `guid`를 추가하고 공백을 검사한다. 도메인 모듈에 `UUID` 호출이 없다 |
+| OI-C17 | 도메인 계층은 ID 생성(`UUID.randomUUID()`)을 호출하지 않는다(kotlin-code "액션 / 계산 분리") | **D-12와 충돌**: D-12는 "guid를 `UUID.randomUUID`로 만든다"고만 적고 어디서 만드는지 정하지 않아, 도메인 팩토리(`create`) 안에서 호출하는 구현이 나왔다 | ✅ 2026-12-06: UUID v4를 쓴다는 D-12의 결정은 그대로 두고 **생성 위치만** 애플리케이션 계층으로 옮겼다(`GuidGenerator`, `UuidV4GuidGenerator`). D-12 문구에 생성 위치를 적었다. v7로 바꿀 때도 도메인은 바뀌지 않는다 |
 | OI-C14 | 의미 있는 기본형(ID 등)은 `@JvmInline value class`로 감싼다 | 모든 식별자가 `String`이다(`writerGuid`, `doodleGuid`, `recipientGuids` …) | `DoodleGuid`, `MemberGuid`, `CommentGuid`, `MediaGuid`, `PlaceGuid` 등을 도입한다. 컨텍스트 사이에 공유할 ID 타입은 D-10과 같은 기준으로 판단한다(OI-26) |
 - `DoodleAccessPolicy`는 스펙대로 숨김·삭제 상태를 작성자에게도 404로 처리한다. 작성자가 자기 Doodle이 숨겨진 이유를 보려면 별도 조회가 필요하다 [OI-19].
 - `mock-api-1` 모듈은 빌드 설정만 있고 소스가 없다. 용도를 정하거나 지운다.

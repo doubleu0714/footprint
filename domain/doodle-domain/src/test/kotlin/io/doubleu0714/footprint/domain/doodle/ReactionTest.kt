@@ -2,7 +2,6 @@ package io.doubleu0714.footprint.domain.doodle
 
 import io.doubleu0714.footprint.domain.doodle.DoodleFixtures.NOW
 import io.doubleu0714.footprint.domain.doodle.DoodleFixtures.OTHER
-import io.doubleu0714.footprint.domain.doodle.event.ReactionEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -13,7 +12,9 @@ class ReactionTest {
         onSite: Boolean = false,
         trust: LocationTrust? = null,
         platform: Platform = Platform.ANDROID,
+        guid: String = "reaction-1",
     ) = Reaction.CreateCommand(
+        guid = guid,
         doodleGuid = "doodle-1",
         memberGuid = OTHER,
         type = type,
@@ -28,7 +29,14 @@ class ReactionTest {
         val reaction = Reaction.create(command(Reaction.Type.LIKE)).getOrThrow()
 
         assertEquals(Reaction.Type.LIKE, reaction.type)
-        assertTrue(reaction.events.single() is ReactionEvent.ReactionAdded)
+    }
+
+    @Test
+    fun `반응 고유 아이디는 Command로 받은 값을 쓴다 (OI-C13)`() {
+        val reaction = Reaction.create(command(Reaction.Type.LIKE, guid = "given-guid")).getOrThrow()
+
+        assertEquals("given-guid", reaction.guid)
+        assertTrue(Reaction.create(command(Reaction.Type.LIKE, guid = " ")).isFailure)
     }
 
     @Test
@@ -64,7 +72,7 @@ class ReactionTest {
 
         val removed = reaction.remove(Reaction.RemoveCommand(actorGuid = OTHER, now = NOW)).getOrThrow()
 
-        assertEquals(reaction.guid, removed.reactionGuid)
+        assertEquals(reaction, removed)
         assertTrue(reaction.remove(Reaction.RemoveCommand(actorGuid = "someone", now = NOW)).isFailure)
     }
 }

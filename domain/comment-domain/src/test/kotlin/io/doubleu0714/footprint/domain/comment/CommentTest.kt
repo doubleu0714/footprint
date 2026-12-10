@@ -18,12 +18,16 @@ private val LATER: Instant = NOW.plusSeconds(60)
 private fun mention(memberGuid: String) =
     Mention.CreateCommand(memberGuid = memberGuid, handleAtWrite = "h-$memberGuid")
 
+private const val COMMENT = "comment-1"
+
 private fun createCommand(
+    guid: String = COMMENT,
     message: String = "저도 어제 다녀왔어요",
     parent: Comment.ParentRef? = null,
     mentions: List<Mention.CreateCommand> = emptyList(),
     commentsEnabled: Boolean = true,
 ) = Comment.CreateCommand(
+    guid = guid,
     doodleGuid = DOODLE,
     doodleWriterGuid = DOODLE_WRITER,
     commentsEnabled = commentsEnabled,
@@ -37,6 +41,18 @@ private fun createCommand(
 private fun comment(): Comment = Comment.create(createCommand()).getOrThrow().withoutEvents()
 
 class CommentCreateTest {
+    @Test
+    fun `댓글 고유 아이디는 Command로 받은 값을 쓴다 (OI-C13)`() {
+        val comment = Comment.create(createCommand(guid = "given-guid")).getOrThrow()
+
+        assertEquals("given-guid", comment.guid)
+    }
+
+    @Test
+    fun `댓글 고유 아이디가 공백이면 실패한다`() {
+        assertTrue(Comment.create(createCommand(guid = " ")).isFailure)
+    }
+
     @Test
     fun `댓글은 작성자를 가지고 생성 이벤트를 발행한다 (OI-B03)`() {
         val comment = Comment.create(createCommand()).getOrThrow()

@@ -5,6 +5,8 @@ plugins {
 description = "footprint"
 
 dependencies {
+    implementation(project(":domain:doodle-domain"))
+    implementation(project(":domain:comment-domain"))
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-data-r2dbc")
     implementation("org.springframework.boot:spring-boot-starter-webflux")
